@@ -90,7 +90,9 @@ export class Peer {
         this.pc.ontrack = (event: RTCTrackEvent) => {
             event.streams[0].getAudioTracks().forEach(() => {
                 this.logger.log('Adding remote audio track');
-                this.audioSink.attach(event.streams[0], 'remote');
+                this.audioSink.attach(event.streams[0], 'remote').catch((error) => {
+                    this.logger.log('Failed to attach remote audio:', error);
+                });
             })
         };
 

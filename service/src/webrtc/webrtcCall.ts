@@ -82,7 +82,9 @@ export class WebRTCCall {
         if(!this.peer) {
             throw new Error('No peer connection');
         }
-        this.peer.signal(data);
+        this.peer.signal(data).catch((error) => {
+            this.logger.log('Failed to handle WebRTC signal:', error);
+        });
     }
 }
 

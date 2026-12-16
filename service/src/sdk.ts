@@ -105,7 +105,9 @@ class ChatE2EE implements IChatE2EE {
             if(state === 'failed' || state === 'closed') {
                 this.callLogger.log(`Ending call, RTCPeerConnectionState: ${state}`);
                 const reason: CallEndReason = state === 'failed' ? 'failed' : 'remote-end';
-                this.endCall(reason);
+                this.endCall(reason).catch((error) => {
+                    this.callLogger.log('Failed to end call after connection state change:', error);
+                });
             } else if (state === 'disconnected') {
                 this.updateCallLifecycle('ice-failed');
             }
