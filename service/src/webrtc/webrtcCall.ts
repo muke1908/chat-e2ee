@@ -1,5 +1,6 @@
 import { Logger } from "../utils/logger";
 import { Peer, type SignalSender } from "./peer";
+import type { WebRtcConfig } from "../public/types";
 import {
     type callEvents,
     type WebRtcSignalPayload,
@@ -48,6 +49,7 @@ export class WebRTCCall {
         sendSignal: SignalSender,
         private logger: Logger,
         private signalMetadataProvider?: () => SignalMetadata,
+        private webRtcConfig: WebRtcConfig = {},
     ) {
         this.logger.log('Creating WebRTCCall');
         this.peer = new Peer(
@@ -55,6 +57,7 @@ export class WebRTCCall {
             sendSignal,
             this.logger.createChild('Peer'),
             this.signalMetadataProvider,
+            this.webRtcConfig,
         );
     }
 

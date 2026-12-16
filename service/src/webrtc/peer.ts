@@ -9,6 +9,7 @@ import {
     type SignalMetadata,
 } from "./types";
 import { AudioSink } from "./audioSink";
+import type { WebRtcConfig } from "../public/types";
 
 /** Public STUN servers used for ICE candidate gathering. */
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
@@ -47,13 +48,23 @@ export class Peer {
         private sendSignal: SignalSender,
         private logger: Logger,
         private signalMetadataProvider?: () => SignalMetadata,
+        webRtcConfig: WebRtcConfig = {},
     ) {
         this.audioSink = new AudioSink(this.logger.createChild('AudioSink'));
 
         // Media is protected exclusively by WebRTC's mandatory DTLS-SRTP
         // transport encryption; no custom per-frame encryption is layered on
         // top (see the signaling envelope for the E2E-encrypted layer).
-        this.pc = new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS });
+        const iceServers = webRtcConfig.iceServers ?? DEFAULT_ICE_SERVERS;
+        this.pc = new RTCPeerConnection({
+            iceServers: iceServers.map((server) => ({
+                ...server,
+                urls: Array.isArray(server.urls) ? [...server.urls] : server.urls,
+            })),
+            ...(webRtcConfig.iceTransportPolicy !== undefined && {
+                iceTransportPolicy: webRtcConfig.iceTransportPolicy,
+            }),
+        });
 
         this.pc.onconnectionstatechange = () => {
             this.logger.log('Peer Connection State: ', this.pc.connectionState);

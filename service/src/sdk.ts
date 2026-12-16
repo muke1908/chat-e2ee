@@ -5,7 +5,7 @@ import { deriveChannelSecrets } from './crypto/inviteCrypto';
 import { ReplayGuard } from './utils/replayGuard';
 import { deleteLink, getLink } from './api/links';
 import { getUsersInChannel } from './api/messages';
-import { configType, type IChatE2EE, type ISendMessageReturn, type LinkObjType, type TypeUsersInChannel } from './public/types';
+import { configType, type IChatE2EE, type ISendMessageReturn, type LinkObjType, type TypeUsersInChannel, type WebRtcConfig } from './public/types';
 import { SocketInstance, type RawChatMessage, type RawSignalMessage, type SubscriptionType } from './socket/socket';
 import { Logger } from './utils/logger';
 export { setConfig } from './configContext';
@@ -41,6 +41,7 @@ const encodePayload = (payload: unknown): ArrayBuffer => new TextEncoder().encod
 const decodePayload = <T>(bytes: ArrayBuffer): T => JSON.parse(new TextDecoder().decode(bytes)) as T;
 
 class ChatE2EE implements IChatE2EE {
+    private readonly webRtcConfig: WebRtcConfig;
     private roomId?: string;
     private userId?: string;
 
@@ -112,6 +113,16 @@ class ChatE2EE implements IChatE2EE {
     }
     constructor(config?: Partial<configType>) {
         config && setConfig(config);
+        // Keep call transport settings on this instance. The global config
+        // remains for legacy shared settings, while ICE configuration must
+        // never leak between simultaneously active SDK instances.
+        this.webRtcConfig = {
+            ...config?.webrtc,
+            iceServers: config?.webrtc?.iceServers?.map((server) => ({
+                ...server,
+                urls: Array.isArray(server.urls) ? [...server.urls] : server.urls,
+            })),
+        };
         // Resolved once per instance (not persisted to the shared global
         // config) so multiple ChatE2EE instances can run different
         // strategies concurrently. Throws immediately for an unknown
@@ -583,6 +594,7 @@ class ChatE2EE implements IChatE2EE {
                 seq: ++this.signalSeq,
                 timestamp: Date.now(),
             }),
+            this.webRtcConfig,
         );
         this.setupCallSubs(call)
         return call;
