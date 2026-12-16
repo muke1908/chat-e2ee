@@ -151,11 +151,11 @@ setConfig({
 ```
 
 ### `createChatInstance(config?): IChatE2EE`
-Factory function to create a new chat session instance — this remains the single entry point for creating instances, now with an optional `encryption` field to select/register the strategy used for that instance (see [Encryption strategies](#encryption-strategies)).
+Factory function to create a new chat session instance. The optional `webrtc` settings apply only to calls created by this instance, so separate SDK instances can use different ICE/TURN infrastructure.
 
 | Parameter | Type | Description |
 | :--- | :--- | :--- |
-| `config` | `Partial<ConfigType>` | Optional. Sets `baseUrl`, `settings`, and `encryption.strategy` inline. |
+| `config` | `Partial<ConfigType>` | Optional. Sets `baseUrl`, `settings`, `encryption.strategy`, and per-instance WebRTC ICE settings inline. |
 
 ```typescript
 import { createChatInstance } from '@chat-e2ee/service';
@@ -164,6 +164,49 @@ const chat = createChatInstance({ baseUrl: 'https://your-api.example.com' });
 
 // Selecting a non-default encryption strategy for this instance only:
 const disabledChat = createChatInstance({ baseUrl: '...', encryption: { strategy: 'disabled' } });
+```
+
+### WebRTC ICE/TURN configuration
+
+Pass standard `RTCIceServer` entries and an optional `iceTransportPolicy` under `webrtc`. Without custom settings, the SDK keeps its built-in public STUN servers and the browser's normal `'all'` candidate policy.
+
+```typescript
+const chat = createChatInstance({
+    webrtc: {
+        iceServers: [
+            { urls: 'stun:stun.example.com:3478' },
+            {
+                urls: 'turn:turn.example.com:3478',
+                username: 'short-lived-user',
+                credential: 'short-lived-credential',
+            },
+        ],
+        iceTransportPolicy: 'relay',
+    },
+});
+```
+
+STUN lets WebRTC discover server-reflexive addresses for direct connections. TURN relays media when direct paths cannot be established; it improves connectivity through restrictive NATs and firewalls, at the cost of relay bandwidth and potentially more latency. Set `iceTransportPolicy: 'relay'` to require relay candidates, which is useful for TURN testing and policies that limit exposure of host and server-reflexive addresses. Relay-only calls depend on a working TURN service and its network reachability.
+
+Providing `iceServers: []` intentionally uses no STUN or TURN servers. If `iceServers` is omitted, the SDK retains its default public STUN server list. TURN credentials are passed to the browser as part of peer connection setup and are never logged by the SDK. In production, prefer short-lived, scoped TURN credentials over long-lived static secrets.
+
+Each instance keeps its own ICE configuration. For example, a TURN-only test instance and a regular direct-connection instance can coexist:
+
+```typescript
+const relayOnlyChat = createChatInstance({
+    webrtc: {
+        iceServers: [{
+            urls: 'turn:turn.example.com:3478',
+            username: 'short-lived-user',
+            credential: 'short-lived-credential',
+        }],
+        iceTransportPolicy: 'relay',
+    },
+});
+
+const regularChat = createChatInstance({
+    webrtc: { iceServers: [{ urls: 'stun:stun.example.com:3478' }] },
+});
 ```
 
 ---

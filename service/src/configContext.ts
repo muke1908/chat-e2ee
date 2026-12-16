@@ -10,7 +10,8 @@ let chate2eeConfig: configType = {
 
 export const setConfig: SetConfigType = (config) => {
     const logger = new Logger('Config').withInvocationId();
-    logger.log(`Overriding config`, config);
+    // Config can include TURN credentials; never print values supplied by apps.
+    logger.log(`Overriding config`);
     chate2eeConfig = { ...chate2eeConfig, ...config }
 }
 
