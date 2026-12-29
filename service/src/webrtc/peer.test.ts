@@ -72,12 +72,14 @@ function uninstallWebRtcGlobals() {
     delete (globalThis as any).navigator;
 }
 
-async function createPeer(subs: Map<callEvents, Set<Function>> = new Map()): Promise<{ peer: Peer; pc: FakeRTCPeerConnection; sendSignal: jest.Mock }> {
+async function createPeer(subs: Map<callEvents, Set<Function>> = new Map(), webRtcConfig = {}): Promise<{ peer: Peer; pc: FakeRTCPeerConnection; sendSignal: jest.Mock }> {
     const sendSignal = jest.fn().mockResolvedValue(undefined);
     const peer = new Peer(
         () => subs,
         sendSignal,
         new Logger('test'),
+        undefined,
+        webRtcConfig,
     );
     // Flush the local-stream-acquisition promise kicked off by the constructor.
     await Promise.resolve();
@@ -110,6 +112,39 @@ describe('Peer', () => {
     it('constructs the RTCPeerConnection without the legacy encodedInsertableStreams option', async () => {
         const { pc } = await createPeer();
         expect((pc.config as any).encodedInsertableStreams).toBeUndefined();
+    });
+
+    it('uses the default ICE servers when no ICE configuration is provided', async () => {
+        const { pc } = await createPeer();
+        expect((pc.config as RTCConfiguration).iceServers).toEqual([
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun.l.google.com:5349' },
+            { urls: 'stun:stun1.l.google.com:3478' },
+            { urls: 'stun:stun1.l.google.com:5349' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:5349' },
+            { urls: 'stun:stun3.l.google.com:3478' },
+            { urls: 'stun:stun3.l.google.com:5349' },
+            { urls: 'stun:stun4.l.google.com:19302' },
+            { urls: 'stun:stun4.l.google.com:5349' },
+        ]);
+    });
+
+    it('passes custom ICE servers and relay-only policy to the peer connection', async () => {
+        const iceServers: RTCIceServer[] = [
+            { urls: 'stun:stun.example.com:3478' },
+            { urls: 'turn:turn.example.com:3478', username: 'alice', credential: 'secret' },
+        ];
+        const { pc } = await createPeer(new Map(), { iceServers, iceTransportPolicy: 'relay' });
+
+        expect(pc.config).toEqual({ iceServers, iceTransportPolicy: 'relay' });
+        expect((pc.config as RTCConfiguration).iceServers).not.toBe(iceServers);
+    });
+
+    it('preserves an explicitly empty ICE server list', async () => {
+        const { pc } = await createPeer(new Map(), { iceServers: [] });
+
+        expect(pc.config).toEqual({ iceServers: [] });
     });
 
     it('createAndSendOffer() creates + sets a local offer and sends it via the injected sendSignal', async () => {

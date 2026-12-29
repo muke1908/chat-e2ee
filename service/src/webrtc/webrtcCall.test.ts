@@ -1,7 +1,7 @@
 import { Logger } from '../utils/logger';
 import type { WebRtcSignalPayload } from './types';
 
-const mockPeerSignal = jest.fn();
+const mockPeerSignal = jest.fn().mockResolvedValue(undefined);
 const mockPeerDispose = jest.fn();
 const mockCreateAndSendOffer = jest.fn().mockResolvedValue(undefined);
 

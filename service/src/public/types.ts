@@ -68,11 +68,19 @@ export type EncryptionConfig = {
     strategy?: string | EncryptionStrategyFactory,
 }
 
+/** ICE server and candidate policy used by this SDK instance's peer connections. */
+export type WebRtcConfig = {
+    /** An empty array intentionally disables configured STUN/TURN servers. */
+    iceServers?: RTCIceServer[];
+    iceTransportPolicy?: RTCIceTransportPolicy;
+}
+
 export type configType = {
     settings: {
         disableLog: boolean,
     },
     baseUrl?: string,
     encryption?: EncryptionConfig,
+    webrtc?: WebRtcConfig,
 }
 export type SetConfigType = (config: Partial<configType>) => void;

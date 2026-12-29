@@ -50,6 +50,7 @@ jest.mock('./api/links', () => ({
 // Import after all mocks are in place
 // ---------------------------------------------------------------------------
 import { createChatInstance } from './sdk';
+import { getUsersInChannel } from './api/messages';
 import { generateInviteSecret, deriveChannelSecrets } from './crypto/inviteCrypto';
 import { getEncryptionStrategy, DEFAULT_ENCRYPTION_STRATEGY_ID, NO_ENCRYPTION_STRATEGY_ID, registerEncryptionStrategy, unregisterEncryptionStrategy } from './crypto/registry';
 import type { EncryptionEnvelope, EncryptionStrategyFactory } from './crypto/strategy';
@@ -678,6 +679,7 @@ describe('createChatInstance() encryption strategy selection', () => {
 describe('startCall()', () => {
     afterEach(() => {
         delete (globalThis as any).RTCPeerConnection;
+        delete (globalThis as any).navigator;
     });
 
     it('throws when WebRTC is not supported by the environment', async () => {
@@ -694,5 +696,54 @@ describe('startCall()', () => {
         await instance.setChannel(ROOM_ID, SECRET, USER_ID);
 
         await expect(instance.startCall()).rejects.toThrow('No user available to accept call');
+    });
+
+    it('uses each SDK instance’s own ICE configuration when creating calls', async () => {
+        const peerConnectionConfigs: RTCConfiguration[] = [];
+        (globalThis as any).RTCPeerConnection = class {
+            public connectionState = 'new';
+            public onconnectionstatechange: (() => void) | null = null;
+            public onicecandidate: ((event: any) => void) | null = null;
+            public ontrack: ((event: any) => void) | null = null;
+            public addTrack = jest.fn();
+            public close = jest.fn();
+
+            constructor(config: RTCConfiguration) {
+                peerConnectionConfigs.push(config);
+            }
+        };
+        (globalThis as any).navigator = {
+            mediaDevices: {
+                getUserMedia: jest.fn().mockResolvedValue({ getTracks: () => [], getAudioTracks: () => [] }),
+            },
+        };
+        (getUsersInChannel as jest.Mock).mockResolvedValue([{ uuid: 'user-1' }, { uuid: 'user-2' }]);
+        mockSocket.emit.mockImplementation((_event: string, _payload: unknown, ack?: (response: unknown) => void) => {
+            ack?.({ status: 'ok' });
+        });
+
+        const firstIceServers: RTCIceServer[] = [{ urls: 'turn:first.example.com', username: 'first', credential: 'first-secret' }];
+        const secondIceServers: RTCIceServer[] = [{ urls: 'stun:second.example.com' }];
+        const first = createChatInstance({ webrtc: { iceServers: firstIceServers, iceTransportPolicy: 'relay' } });
+        const second = createChatInstance({ webrtc: { iceServers: secondIceServers } });
+        await Promise.all([first.init(), second.init()]);
+        await Promise.all([
+            first.setChannel(ROOM_ID, SECRET, 'first-user'),
+            second.setChannel(ROOM_ID, SECRET, 'second-user'),
+        ]);
+
+        try {
+            await Promise.all([first.startCall(), second.startCall()]);
+
+            expect(peerConnectionConfigs).toEqual([
+                { iceServers: firstIceServers, iceTransportPolicy: 'relay' },
+                { iceServers: secondIceServers },
+            ]);
+            expect(peerConnectionConfigs[0].iceServers).not.toBe(peerConnectionConfigs[1].iceServers);
+        } finally {
+            await Promise.all([first.endCall(), second.endCall()]);
+            first.dispose();
+            second.dispose();
+        }
     });
 });
