@@ -25,7 +25,7 @@
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
     "form-data": "^4.0.0",
-    "mongodb": "^6.9.0",
+    "mongodb": "^7.9.0",
     "node-fetch": "^2.7.0",
     "socket.io": "^4.8.0",
     "uuid": "^10.0.0"
